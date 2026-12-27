@@ -25,14 +25,22 @@
 
   .controls{position:sticky;top:0;z-index:20;padding:14px 0 10px;background:
     linear-gradient(var(--bg) 78%, rgba(251,246,239,0));backdrop-filter:blur(2px)}
-  .search{width:100%;padding:13px 16px;border:1.5px solid var(--line);border-radius:14px;
+  .searchrow{display:flex;gap:8px;align-items:stretch}
+  .search{flex:1;width:100%;padding:13px 16px;border:1.5px solid var(--line);border-radius:14px;
     font-size:15px;background:#fff;outline:none;transition:.2s}
   .search:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .fbtn{flex:none;padding:0 16px;border:1.5px solid var(--line);border-radius:14px;background:#fff;
+    font-size:14px;font-weight:700;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .fbtn:hover{border-color:var(--accent)}
+  .fbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .chip{padding:7px 15px;border-radius:999px;border:1.5px solid var(--line);
     background:#fff;color:var(--sub);font-size:13.5px;cursor:pointer;transition:.15s;font-weight:600}
   .chip:hover{border-color:var(--accent)}
   .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .fridgebar{margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--accent-soft);
+    font-size:13.5px;color:#a15a34;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .fridgebar .x{cursor:pointer;font-weight:800;color:var(--accent);padding:0 4px}
   .count{color:var(--sub);font-size:13px;margin:14px 2px 4px}
 
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;margin-top:6px}
@@ -51,6 +59,9 @@
   .card .meta{margin-top:10px;font-size:12px;color:var(--sub);display:flex;align-items:center;gap:5px}
   .tagrow{margin-top:9px;display:flex;flex-wrap:wrap;gap:5px}
   .tag{font-size:11px;color:var(--sub);background:#f6efe6;padding:2px 8px;border-radius:6px}
+  mark{background:#ffe08a;color:inherit;padding:0 1px;border-radius:3px}
+  .fmatch{margin-top:8px;font-size:12.5px;font-weight:700;color:#2f7d32}
+  .fmatch.miss{color:#b0793a}
 
   .empty{text-align:center;color:var(--sub);padding:60px 0}
 
@@ -85,6 +96,18 @@
   .btn{display:block;text-align:center;margin-top:20px;padding:13px;border-radius:12px;
     background:var(--accent);color:#fff;font-weight:700;font-size:15px}
   .btn:hover{background:#d5551f}
+
+  /* fridge dialog */
+  .chipwrap{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;max-height:300px;overflow-y:auto}
+  .fchip{padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;
+    font-size:13px;cursor:pointer;color:var(--sub);font-weight:600}
+  .fchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .frow{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .fgo{flex:1;padding:11px 14px;border-radius:12px;border:none;background:var(--accent);color:#fff;
+    font-weight:700;font-size:14.5px;cursor:pointer}
+  .fclr{padding:11px 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;
+    font-weight:700;font-size:14.5px;cursor:pointer}
+  .fhint{color:var(--sub);font-size:12.5px;margin-top:8px}
   footer{text-align:center;color:var(--sub);font-size:12.5px;padding:10px 20px 40px}
 </style>
 </head>
@@ -97,8 +120,12 @@
 
 <div class="wrap">
   <div class="controls">
-    <input id="q" class="search" placeholder="🔍 搵食譜、材料或作者…（例如：湯、雞、蛋）">
+    <div class="searchrow">
+      <input id="q" class="search" placeholder="🔍 搵食譜、材料或作者…（多個字用空格；-排除；#tag）">
+      <button id="fridgeBtn" class="fbtn" onclick="openFridge()">🧊 雪櫃有咩</button>
+    </div>
     <div id="filters" class="filters"></div>
+    <div id="fridgeBar" class="fridgebar" style="display:none"></div>
   </div>
   <div id="count" class="count"></div>
   <div id="grid" class="grid"></div>
@@ -109,55 +136,274 @@
   <div class="modal" id="modal"></div>
 </div>
 
-<footer>Demo · 資料由 IG caption 自動整理，片入面講嘅內容未必全部收錄 · 撳「睇原片」睇足本</footer>
+<div id="fridgeOv" class="overlay">
+  <div class="modal" style="max-width:540px">
+    <div class="mbody">
+      <h2 style="font-size:21px">🧊 雪櫃有咩煮咩</h2>
+      <p class="fhint">揀你屋企有嘅食材，我幫你搵「差一兩樣就煮到」嘅食譜。</p>
+      <input id="fridgeInput" class="search" style="margin-top:12px" placeholder="輸入食材，Enter 加入（例如：雞蛋 番茄）">
+      <div id="fridgeChips" class="chipwrap"></div>
+      <div class="frow">
+        <button class="fgo" onclick="applyFridge()">搵可以煮嘅</button>
+        <button class="fclr" onclick="clearFridge()">清除</button>
+      </div>
+      <div class="fhint">調味料（鹽、糖、油、豉油…）當你屋企有，唔計分。</div>
+    </div>
+  </div>
+</div>
+
+<footer>資料由 IG caption／影片自動整理，可能有錯漏 · 撳「睇原片」睇足本</footer>
 
 <script>
-let DATA=[], curCat="全部", curQ="";
+let DATA=[], curCat="全部", curQ="", curPQ=null;
 const catIcon={"食譜":"🍳","餐廳":"🍜","好去處":"📍","其他":"✨"};
 
 fetch("recipes.json").then(r=>r.json()).then(d=>{
   DATA=d.filter(x=>x.loaded); // 只顯示成功攞到內容嘅
+  prepSearch(); buildIngIndex(); loadFridge();
   buildFilters(); render();
 });
 
+/* ===================== 搜尋升級 ===================== */
+const VARIANT={"蕃":"番","裏":"裡","臺":"台"};
+function norm(s){ return (s||"").normalize("NFKC").toLowerCase().replace(/[蕃裏臺]/g,c=>VARIANT[c]); }
+function esc(s){return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+function prepSearch(){
+  DATA.forEach(d=>{
+    d._s={
+      dish:norm(d.dish||""),
+      tags:norm((d.tags||[]).join(" ")),
+      ing:norm((d.ingredients||[]).join(" ")),
+      sum:norm(d.summary||""),
+      auth:norm((d.author||"")+" "+(d.author_name||"")),
+      cap:norm(d.caption||"")
+    };
+  });
+}
+const WF={dish:8,tags:5,ing:4,sum:2,auth:2,cap:1};
+
+function parseQuery(q){
+  const terms=[],excl=[],tags=[];
+  (q||"").split(/\s+/).forEach(t=>{
+    if(!t) return;
+    if(t[0]==="-"&&t.length>1) excl.push(t.slice(1));
+    else if(t[0]==="#"&&t.length>1) tags.push(t.slice(1));
+    else if(t.indexOf("tag:")===0&&t.length>4) tags.push(t.slice(4));
+    else terms.push(t);
+  });
+  return {terms:terms,excl:excl,tags:tags};
+}
+
+function qscore(d,pq){
+  let sc=0;
+  for(let i=0;i<pq.terms.length;i++){
+    const t=pq.terms[i]; let hit=false;
+    for(const f in WF){ if(d._s[f].indexOf(t)>=0){ sc+=WF[f]*(t.length<=1?0.5:1); hit=true; } }
+    if(!hit) return -1;                       // AND：每個 term 都要中
+  }
+  for(let i=0;i<pq.tags.length;i++){
+    if(d._s.tags.indexOf(pq.tags[i])<0) return -1;
+    sc+=5;
+  }
+  for(let i=0;i<pq.excl.length;i++){
+    const t=pq.excl[i];
+    if(d._s.dish.indexOf(t)>=0||d._s.ing.indexOf(t)>=0||d._s.tags.indexOf(t)>=0) return -1;
+  }
+  return sc;
+}
+
+function hl(s){
+  let out=esc(s||"");
+  if(!curPQ) return out;
+  curPQ.terms.forEach(t=>{
+    if(!t) return;
+    const e=t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    try{ out=out.replace(new RegExp(e,"gi"),m=>"<mark>"+m+"</mark>"); }catch(_){}
+  });
+  return out;
+}
+
+let qTimer=null;
+document.getElementById("q").addEventListener("input",e=>{
+  const v=e.target.value;
+  clearTimeout(qTimer);
+  qTimer=setTimeout(()=>{ curQ=v.trim().toLowerCase(); render(); },150);
+});
+
+/* ===================== 雪櫃有咩煮咩 ===================== */
+const ING_ALIAS={"鮮蝦":"蝦","蝦仁":"蝦","雞蛋":"蛋","甘筍":"紅蘿蔔","蕃茄":"番茄","粟粉":"生粉",
+  "生抽":"豉油","老抽":"豉油","蒜頭":"蒜","蒜蓉":"蒜","蒜末":"蒜","蒜片":"蒜","薑片":"薑","薑蓉":"薑",
+  "薑絲":"薑","蔥花":"蔥","青蔥":"蔥","蔥段":"蔥","蔥白":"蔥","牛油":"奶油","起司":"芝士",
+  "黑椒":"黑胡椒","黑胡椒":"胡椒粉","白胡椒":"胡椒粉","雞胸":"雞胸肉","雞柳":"雞胸肉",
+  "豬扒":"豬肉","豬肉片":"豬肉","免治豬肉":"豬肉","免治牛肉":"牛肉","牛肉片":"牛肉",
+  "雞中翼":"雞翼","雞翅":"雞翼","土豆":"薯仔","高麗菜":"椰菜","洋蔥":"洋蔥","青瓜":"青瓜"};
+const PANTRY=new Set(["鹽","糖","油","水","豉油","蠔油","胡椒粉","生粉","麻油","料酒","醋","味醂",
+  "雞粉","砂糖","冰糖","食油","橄欖油","黑胡椒","油鹽","生油"]);
+
+function isPantry(k){ if(PANTRY.has(k)) return true; return k.length<=2 && /[鹽糖油粉水]/.test(k); }
+
+function ingKey(raw){
+  let s=String(raw||"");
+  s=s.replace(/（[^）]*）|\([^)]*\)/g," ");
+  s=s.split(/[0-9０-９]/)[0];
+  s=s.replace(/[:：]/g," ");
+  s=s.replace(/[・•·*]/g," ");
+  s=s.replace(/^(半|少許|適量|隨意|少量|一|二|兩|三|四|五|六|七|八|九|十)+/,"");
+  s=s.replace(/(適量|少許|少量|隨意|酌量)/g," ");
+  for(let i=0;i<2;i++) s=s.replace(/(茶匙|湯匙|大匙|小匙|湯羹|毫升|公斤|克|kg|ml|g|隻|個|條|片|粒|瓣|棵|塊|杯|斤|兩|升|碗)$/i,"");
+  s=s.trim();
+  if(!s) return "";
+  const k=norm(s);
+  return ING_ALIAS[k]||k;
+}
+
+let ING=[];
+function buildIngIndex(){
+  ING=DATA.map(d=>{
+    const names=[];
+    (d.ingredients||[]).forEach(x=>{
+      String(x).split(/[、，,；;]/).forEach(part=>{
+        const k=ingKey(part);
+        if(k) names.push({key:k,pantry:isPantry(k)});
+      });
+    });
+    return names;
+  });
+}
+
+function bigr(s){const a=[];for(let i=0;i<s.length-1;i++)a.push(s.slice(i,i+2));return a;}
+function ingSim(a,b){
+  if(!a||!b) return 0;
+  if(a===b) return 1;
+  if(a.length===1) return b.indexOf(a)>=0?0.8:0;
+  if(b.indexOf(a)>=0) return 1;
+  if(a.indexOf(b)>=0) return 0.9;
+  const A=bigr(a), B=new Set(bigr(b));
+  if(!A.length||!B.size) return 0;
+  let n=0; A.forEach(x=>{ if(B.has(x)) n++; });
+  return n/A.length;
+}
+
+let fridgeSel=new Set(), fridgeActive=false;
+function saveFridge(){ try{ localStorage.setItem("rb.fridge.v1",JSON.stringify([...fridgeSel])); }catch(_){} }
+function loadFridge(){
+  try{
+    const a=JSON.parse(localStorage.getItem("rb.fridge.v1")||"[]");
+    if(Array.isArray(a)) fridgeSel=new Set(a.filter(x=>typeof x==="string"));
+  }catch(_){}
+  fridgeActive=fridgeSel.size>0;
+}
+
+function topIngs(n){
+  const cnt={};
+  ING.forEach(arr=>arr.forEach(o=>{ if(!o.pantry) cnt[o.key]=(cnt[o.key]||0)+1; }));
+  return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,n);
+}
+
+function fridgeRank(){
+  const sels=[...fridgeSel].map(s=>norm(s)).filter(Boolean);
+  const out=new Map();
+  if(!sels.length) return out;
+  DATA.forEach((d,i)=>{
+    const names=ING[i]||[];
+    const uniq={}; names.forEach(o=>{ if(!o.pantry) uniq[o.key]=1; });
+    const keys=Object.keys(uniq);
+    if(!keys.length) return;
+    let have=0; const missing=[];
+    keys.forEach(k=>{
+      const hit=sels.some(s=>ingSim(s,k)>=0.5);
+      if(hit) have++; else missing.push(k);
+    });
+    const total=keys.length, cov=have/Math.max(1,total);
+    const score=cov*100 - missing.length*8 - total*0.5;
+    if(cov>=0.6||missing.length<=2) out.set(i,{have:have,total:total,missing:missing,score:score});
+  });
+  return out;
+}
+
+function drawFridge(){
+  const chips=document.getElementById("fridgeChips");
+  const items=topIngs(36);
+  // 已揀但唔喺 top 嘅都顯示
+  [...fridgeSel].forEach(k=>{ if(items.indexOf(k)<0) items.push(k); });
+  chips.innerHTML=items.map(k=>`<div class="fchip ${fridgeSel.has(k)?"on":""}" onclick="toggleIng('${esc(k).replace(/'/g,"\\'")}')">${esc(k)}</div>`).join("");
+  document.getElementById("fridgeBtn").classList.toggle("on",fridgeActive);
+  const bar=document.getElementById("fridgeBar");
+  if(fridgeActive&&fridgeSel.size){
+    bar.style.display="flex";
+    bar.innerHTML=`🧊 雪櫃：<b>${esc([...fridgeSel].join("、"))}</b> <span class="x" onclick="clearFridge()">✕ 清除</span>`;
+  } else bar.style.display="none";
+}
+function toggleIng(k){ if(fridgeSel.has(k)) fridgeSel.delete(k); else fridgeSel.add(k); saveFridge(); drawFridge(); }
+function openFridge(){ document.getElementById("fridgeOv").classList.add("on"); document.body.style.overflow="hidden"; drawFridge(); }
+function closeFridge(){ document.getElementById("fridgeOv").classList.remove("on"); document.body.style.overflow=""; }
+function applyFridge(){ fridgeActive=fridgeSel.size>0; saveFridge(); closeFridge(); drawFridge(); render(); }
+function clearFridge(){ fridgeSel.clear(); fridgeActive=false; saveFridge(); closeFridge(); drawFridge(); render(); }
+
+document.getElementById("fridgeInput").addEventListener("keydown",e=>{
+  if(e.key!=="Enter") return;
+  const v=e.target.value.trim(); if(!v) return;
+  v.split(/[\s,，、]+/).filter(Boolean).forEach(x=>{ const k=ingKey(x); if(k) fridgeSel.add(k); });
+  e.target.value=""; saveFridge(); drawFridge();
+});
+document.getElementById("fridgeOv").addEventListener("click",e=>{ if(e.target.id==="fridgeOv") closeFridge(); });
+
+/* ===================== 分類 chips ===================== */
 function buildFilters(){
   const cats=["全部",...new Set(DATA.map(d=>d.category))];
   const f=document.getElementById("filters");
-  f.innerHTML=cats.map(c=>`<div class="chip ${c==="全部"?"on":""}" data-c="${c}">${c==="全部"?"全部":(catIcon[c]||"")+" "+c}</div>`).join("");
+  f.innerHTML=cats.map(c=>`<div class="chip ${c==="全部"?"on":""}" data-c="${esc(c)}">${c==="全部"?"全部":esc((catIcon[c]||"")+" "+c)}</div>`).join("");
   f.querySelectorAll(".chip").forEach(ch=>ch.onclick=()=>{
     f.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));
     ch.classList.add("on"); curCat=ch.dataset.c; render();
   });
 }
 
-document.getElementById("q").addEventListener("input",e=>{curQ=e.target.value.trim().toLowerCase();render();});
-
-function match(d){
-  if(curCat!=="全部" && d.category!==curCat) return false;
-  if(!curQ) return true;
-  const hay=(d.dish+" "+d.summary+" "+d.author+" "+d.author_name+" "+d.ingredients.join(" ")+" "+d.tags.join(" ")+" "+d.caption).toLowerCase();
-  return hay.includes(curQ);
-}
-
+/* ===================== render ===================== */
 function render(){
-  const list=DATA.filter(match);
+  curPQ=parseQuery(curQ);
+  const hasQ=curPQ.terms.length||curPQ.tags.length||curPQ.excl.length;
+  let list=[];
+  DATA.forEach((d,i)=>{
+    if(curCat!=="全部"&&d.category!==curCat) return;
+    if(hasQ){ const s=qscore(d,curPQ); if(s<0) return; list.push({d:d,i:i,s:s}); }
+    else list.push({d:d,i:i,s:0});
+  });
+  if(hasQ) list.sort((a,b)=>b.s-a.s||((a.d.dish||"").length-(b.d.dish||"").length));
+
+  let fm=null;
+  if(fridgeActive){
+    fm=fridgeRank();
+    list=list.filter(x=>fm.has(x.i));
+    list.forEach(x=>{ x.f=fm.get(x.i); });
+    list.sort((a,b)=>b.f.score-a.f.score);
+  }
+
   const g=document.getElementById("grid");
-  document.getElementById("count").textContent=`共 ${list.length} 個`;
+  let ct=`共 ${list.length} 個`;
+  if(fridgeActive) ct+=" · 🧊 雪櫃模式";
+  if(hasQ) ct+=" · 最相關";
+  document.getElementById("count").textContent=ct;
   document.getElementById("empty").style.display=list.length?"none":"block";
-  g.innerHTML=list.map((d,i)=>{
-    const idx=DATA.indexOf(d);
-    const src=d.local_thumb||d.thumb||'';
+
+  g.innerHTML=list.map(x=>{
+    const d=x.d, f=x.f;
+    const src=d.local_thumb||d.thumb||"";
+    const ph=`<div class="thumb ph">${catIcon[d.category]||"🍽️"}</div>`;
     const thumb=src
-      ? `<img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="${src}" onerror="this.outerHTML='<div class=\\'thumb ph\\'>${catIcon[d.category]||'🍽️'}</div>'">`
-      : `<div class="thumb ph">${catIcon[d.category]||'🍽️'}</div>`;
-    return `<div class="card" onclick="openM(${idx})">
+      ? `<img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="${src}" onerror="this.outerHTML=document.getElementById('ph-tpl').innerHTML.replace('__E__','${catIcon[d.category]||"🍽️"}')">`
+      : ph;
+    const extra=f?`<div class="fmatch ${f.missing.length?"miss":""}">✅ 有 ${f.have}/${f.total} 樣${f.missing.length?" · 差："+esc(f.missing.slice(0,4).join("、"))+(f.missing.length>4?"…":""):" · 齊料！"}</div>`:"";
+    return `<div class="card" onclick="openM(${x.i})">
       ${thumb}
       <div class="body">
-        <span class="cat">${catIcon[d.category]||''} ${d.category}</span>
-        <h3>${esc(d.dish||'未命名食譜')}</h3>
-        <div class="desc">${esc(d.summary||'')}</div>
-        <div class="tagrow">${d.tags.slice(0,3).map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}</div>
-        <div class="meta">👤 ${esc(d.author_name||d.author||'')}</div>
+        <span class="cat">${catIcon[d.category]||""} ${esc(d.category)}</span>
+        <h3>${hl(d.dish||"未命名食譜")}</h3>
+        <div class="desc">${hl(d.summary||"")}</div>
+        ${extra}
+        <div class="tagrow">${(d.tags||[]).slice(0,3).map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}</div>
+        <div class="meta">👤 ${esc(d.author_name||d.author||"")}</div>
       </div>
     </div>`;
   }).join("");
@@ -165,35 +411,34 @@ function render(){
 
 function openM(i){
   const d=DATA[i];
-  const tsrc=d.local_thumb||d.thumb||'';
+  const tsrc=d.local_thumb||d.thumb||"";
   const top=tsrc
-    ? `<img referrerpolicy="no-referrer" src="${tsrc}" onerror="this.outerHTML='<div class=\\'ph\\'>${catIcon[d.category]||'🍽️'}</div>'">`
-    : `<div class="ph">${catIcon[d.category]||'🍽️'}</div>`;
-  const ing=d.ingredients.length
+    ? `<img referrerpolicy="no-referrer" src="${tsrc}" onerror="this.outerHTML='<div class=\\'ph\\'>${catIcon[d.category]||"🍽️"}</div>'">`
+    : `<div class="ph">${catIcon[d.category]||"🍽️"}</div>`;
+  const ing=(d.ingredients||[]).length
     ? `<div class="sec-t">🧺 材料</div><ul class="ing">${d.ingredients.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
-  const step=d.steps.length
+  const step=(d.steps||[]).length
     ? `<div class="sec-t">👩‍🍳 做法</div><ul class="step">${d.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
-  const noInfo=(!d.ingredients.length && !d.steps.length)
+  const noInfo=(!(d.ingredients||[]).length && !(d.steps||[]).length)
     ? `<div class="note">📹 呢條片嘅材料同做法冇寫喺 caption（作者靠片講）。撳下面睇原片就有齊。</div>`:"";
   document.getElementById("modal").innerHTML=`
     <div class="top">${top}<button class="close" onclick="closeM()">×</button></div>
     <div class="mbody">
-      <span class="cat">${catIcon[d.category]||''} ${d.category}</span>
-      <h2>${esc(d.dish||'未命名食譜')}</h2>
-      <div class="author">👤 ${esc(d.author_name||d.author||'')} ${d.author?`· @${esc(d.author)}`:''}</div>
-      <p style="margin-top:12px;font-size:14.5px;color:#5a4f47">${esc(d.summary||'')}</p>
+      <span class="cat">${catIcon[d.category]||""} ${esc(d.category)}</span>
+      <h2>${esc(d.dish||"未命名食譜")}</h2>
+      <div class="author">👤 ${esc(d.author_name||d.author||"")} ${d.author?"· @"+esc(d.author):""}</div>
+      <p style="margin-top:12px;font-size:14.5px;color:#5a4f47">${esc(d.summary||"")}</p>
       ${ing}${step}${noInfo}
-      <div class="tagrow" style="margin-top:16px">${d.tags.map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}</div>
-      <a class="btn" href="${d.url}" target="_blank">▶ 睇 Instagram 原片</a>
+      <div class="tagrow" style="margin-top:16px">${(d.tags||[]).map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}</div>
+      <a class="btn" href="${esc(d.url||"#")}" target="_blank">▶ 睇 Instagram 原片</a>
     </div>`;
   document.getElementById("overlay").classList.add("on");
   document.body.style.overflow="hidden";
 }
 function closeM(){document.getElementById("overlay").classList.remove("on");document.body.style.overflow="";}
 document.getElementById("overlay").addEventListener("click",e=>{if(e.target.id==="overlay")closeM();});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeM();});
-
-function esc(s){return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeM();closeFridge();}});
 </script>
+<script id="ph-tpl" type="text/template"><div class="thumb ph">__E__</div></script>
 </body>
 </html>
